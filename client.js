@@ -105,7 +105,7 @@ window.__ModuleLoader__.load({
       tabSettings: '设置',
       back: '返回',
       settingsTitle: '路径与规则设置',
-      settingsIntro: '这些值决定插件去哪里找文件、报告写到哪里、哪些目录要忽略。保存后需要重启 DeepSeek Harness 生效。',
+      settingsIntro: '根目录与默认分析质量保存后立即生效；业务目录、忽略前缀与主题词只能在 cordis.patch.yml 里改，改完需重启 DeepSeek Harness。',
       settingsRoot: '知识库根目录',
       settingsPaths: '特殊目录（相对根目录）',
       settingsDirs: '业务目录（相对根目录）',
@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       settingsIgnore: '忽略的目录前缀（用逗号分隔）',
       settingsTopics: '关注主题词（用逗号分隔）',
       settingsSave: '保存设置',
-      settingsSaved: '已保存。重启 DeepSeek Harness 后生效。',
+      settingsSaved: '已保存并生效。',
       settingsRejected: '以下值不合法已回退默认：',
       settingsLoading: '加载中…',
       settingsFile: '保存位置',
@@ -165,8 +165,11 @@ window.__ModuleLoader__.load({
       loadFailed: '加载失败',
       networkFailed: '无法连接本地服务',
       rootMissing: '找不到知识库目录',
+      rootNotSet: '尚未初始化：还没有设置知识库根目录',
+      rootNotSetHint: '请选择一个文件夹作为知识库根目录，插件会在其中自动创建 日志、汇报、待办、总结、信息源 五个目录。',
+      rootSetAction: '选择知识库根目录',
       rootNotDirectory: '该路径不是目录',
-      rootHint: '可在 cordis.patch.yml 的 root 配置中修改要扫描的目录。',
+      rootHint: '可在「设置 → 基础设置」里修改知识库根目录。',
       noFiles: '知识库中没有找到 .md 文件',
       fileLoadFailed: '读取文件失败',
       reportMissing: '未找到内置分析报告（docs/analysis.md）。',
@@ -271,7 +274,7 @@ window.__ModuleLoader__.load({
       tabSettings: 'Settings',
       back: 'Back',
       settingsTitle: 'Paths and rules',
-      settingsIntro: 'These values decide where the plugin reads files, where reports go, and which folders to ignore. Restart DeepSeek Harness after saving.',
+      settingsIntro: 'Root and default analysis quality apply immediately; business folders, ignored prefixes and topics can only be changed in cordis.patch.yml and need a restart.',
       settingsRoot: 'Knowledge base root',
       settingsPaths: 'Special folders (relative to root)',
       settingsDirs: 'Business folders (relative to root)',
@@ -289,7 +292,7 @@ window.__ModuleLoader__.load({
       settingsIgnore: 'Ignored folder prefixes (comma separated)',
       settingsTopics: 'Topic keywords (comma separated)',
       settingsSave: 'Save settings',
-      settingsSaved: 'Saved. Restart DeepSeek Harness to apply.',
+      settingsSaved: 'Saved and applied.',
       settingsRejected: 'Rejected values (fell back to defaults): ',
       settingsLoading: 'Loading…',
       settingsPick: 'Choose…',
@@ -330,8 +333,11 @@ window.__ModuleLoader__.load({
       loadFailed: 'Failed to load',
       networkFailed: 'Cannot reach the local service',
       rootMissing: 'Knowledge-base folder not found',
+      rootNotSet: 'Not initialized: no knowledge-base folder set',
+      rootNotSetHint: 'Pick a folder as the knowledge-base root. The plugin will create the log, report, todo, summary and sources folders inside it.',
+      rootSetAction: 'Choose knowledge-base folder',
       rootNotDirectory: 'That path is not a folder',
-      rootHint: 'Change the folder with root in cordis.patch.yml.',
+      rootHint: 'Change the knowledge-base folder in Settings → Basics.',
       noFiles: 'No .md file was found',
       fileLoadFailed: 'Failed to read the file',
       reportMissing: 'No bundled analysis report (docs/analysis.md).',
@@ -968,6 +974,8 @@ window.__ModuleLoader__.load({
 
     function errorText(t, code) {
       switch (code) {
+        case 'root-not-set':
+          return t('rootNotSet')
         case 'root-missing':
           return t('rootMissing')
         case 'root-not-directory':
@@ -1811,14 +1819,36 @@ window.__ModuleLoader__.load({
       let body = null
       if (status === 'error') {
         const root = data && data.root
-        body = h(
-          'div',
-          { className: 'dskb-error' },
-          h('div', null, errorText(t, errorCode)),
-          root ? h('div', { className: 'dskb-error-path' }, root) : null,
-          h('div', { className: 'dskb-note' }, t('rootHint')),
-          h('button', { type: 'button', className: 'dskb-btn', onClick: refresh }, t('retry')),
-        )
+        const code = errorCode || (data && data.error && data.error.code) || ''
+        if (code === 'root-not-set') {
+          body = h(
+            'div',
+            { className: 'dskb-error' },
+            h('div', null, t('rootNotSet')),
+            h('div', { className: 'dskb-note' }, t('rootNotSetHint')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dskb-btn dskb-btn--primary',
+                onClick: () => {
+                  setSettingsTab('basic')
+                  setSettingsOpen(true)
+                },
+              },
+              t('rootSetAction'),
+            ),
+          )
+        } else {
+          body = h(
+            'div',
+            { className: 'dskb-error' },
+            h('div', null, errorText(t, errorCode)),
+            root ? h('div', { className: 'dskb-error-path' }, root) : null,
+            h('div', { className: 'dskb-note' }, t('rootHint')),
+            h('button', { type: 'button', className: 'dskb-btn', onClick: refresh }, t('retry')),
+          )
+        }
       } else if (!data) {
         body = h('div', { className: 'dskb-error' }, h('div', null, t('loading')))
       } else if (!data.ok) {
@@ -2702,6 +2732,7 @@ window.__ModuleLoader__.load({
                   ? ' ' + t('settingsRejected') + body.rejected.join('、')
                   : ''
               setSettingsMsg({ status: 'done', text: t('settingsSaved') + rejected })
+              setTick((value) => value + 1)
             })
             .catch(() => setSettingsMsg({ status: 'error', text: 'network' }))
         }

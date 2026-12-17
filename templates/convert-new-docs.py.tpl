@@ -1,7 +1,7 @@
 # 本文件由知识库插件自动生成，请勿手工修改。
 # 模板来源：knowledge-base-plugin/templates/convert-new-docs.py.tpl
 # -*- coding: utf-8 -*-
-"""知识库自动转换：D:\\信息化知识库 下新增的非 Markdown 文件 -> 同名 .md
+"""知识库自动转换：知识库根目录下新增的非 Markdown 文件 -> 同名 .md
 
 由 Windows 计划任务每分钟调用一次。
 只处理「最后修改时间已超过 2 分钟」的文件，避免转换正在复制的文件。

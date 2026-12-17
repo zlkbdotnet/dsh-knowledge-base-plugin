@@ -15,7 +15,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DATA_DIR = path.join(HERE, '.data')
 const TODO_POOL_NAME = '待办池.md'
 const MD_RE = /\.md$/i
-const DEFAULT_ROOT = 'D:\\信息化知识库'
+const DEFAULT_ROOT = ''
 const DEFAULT_LOG_FOLDER = '工作日志'
 const DEFAULT_REPORT_FOLDER = '汇报'
 const LOG_SECTIONS = {
@@ -25,12 +25,12 @@ const LOG_SECTIONS = {
   meeting: '会议与沟通',
   other: '其他',
 }
-const SECTION_ORDER = ['进展', '问题与风险', '待办', '会议与沟通', '其他']
+const SECTION_ORDER = ['进展', '问题与风险', '会议与沟通', '其他']
 const MAX_LOG_LINES = 40
 const MAX_LOG_LINE = 400
 const MAX_LOG_CHARS = 6000
 const DEFAULT_TOPICS = [
-  'AGV', 'MES', 'ERP', 'WMS', 'PLM', '鼎捷', '金蝶', '钉钉',
+  'MES', 'ERP', 'WMS', 'PLM', '鼎捷', '金蝶', '钉钉',
   '单位', '成本', '配方', '损耗', '库位', '物料', '库存', 'BOM',
   '生产', '报表', '接口', '数据', '财务', '采购', '仓库', '品质',
   '调研', '流程', '预算', '合同', '权限', '上线',
@@ -132,7 +132,7 @@ export function apply(ctx, config) {
     analysisDir: dirs.summary,
     todoPool: dirs.todo + '/' + TODO_POOL_NAME,
   }
-  const root = pickRoot(overlay.root || cfg.root)
+  let root = pickRoot(overlay.root || cfg.root)
   const topics = pickTopics(cfg.topics)
   const logFolder = dirs.log
   const reportFolder = dirs.report
@@ -143,43 +143,47 @@ export function apply(ctx, config) {
     (overlay.ignorePrefixes) || (cfg.rules && cfg.rules.ignorePrefixes),
   )
 
-  // 激活时确保 5 个业务目录存在（只创建，不改名、不删除）。
-  ctx.effect(() => {
+  // 首次运行时 root 可能是空的（还没初始化）；选好根目录后由设置接口再调一次。
+  async function ensureRootLayout() {
+    if (!root) return
     const names = [dirs.log, dirs.report, dirs.todo, dirs.summary, dirs.sources]
-    ;(async () => {
-      for (const name of names) {
+    for (const name of names) {
+      try {
+        await fs.mkdir(path.resolve(root, name), { recursive: true })
+      } catch {
+        /* 建目录失败不影响主流程 */
+      }
+    }
+    // 待办池：新目录里没有、旧目录里有时复制一份过来（不删除旧文件）
+    const target = path.resolve(root, paths.todoPool)
+    try {
+      await fs.access(target)
+      return
+    } catch {
+      /* 继续尝试迁移 */
+    }
+    try {
+      const entries = await fs.readdir(root, { withFileTypes: true })
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name === dirs.todo) continue
+        const candidate = path.join(root, entry.name, TODO_POOL_NAME)
         try {
-          await fs.mkdir(path.resolve(root, name), { recursive: true })
+          await fs.access(candidate)
         } catch {
-          /* 建目录失败不影响主流程 */
+          continue
         }
+        await fs.mkdir(path.dirname(target), { recursive: true })
+        await fs.copyFile(candidate, target)
+        break
       }
-      // 待办池：新目录里没有、旧目录里有时复制一份过来（不删除旧文件）
-      const target = path.resolve(root, paths.todoPool)
-      try {
-        await fs.access(target)
-        return
-      } catch {
-        /* 继续尝试迁移 */
-      }
-      try {
-        const entries = await fs.readdir(root, { withFileTypes: true })
-        for (const entry of entries) {
-          if (!entry.isDirectory() || entry.name === dirs.todo) continue
-          const candidate = path.join(root, entry.name, TODO_POOL_NAME)
-          try {
-            await fs.access(candidate)
-          } catch {
-            continue
-          }
-          await fs.mkdir(path.dirname(target), { recursive: true })
-          await fs.copyFile(candidate, target)
-          break
-        }
-      } catch {
-        /* 迁移失败不影响主流程 */
-      }
-    })()
+    } catch {
+      /* 迁移失败不影响主流程 */
+    }
+  }
+
+  // 激活时确保 5 个业务目录存在（只创建，不改名、不删除）。未初始化时跳过。
+  ctx.effect(() => {
+    ensureRootLayout().catch(() => undefined)
     return () => undefined
   })
 
@@ -674,6 +678,8 @@ export function apply(ctx, config) {
   // ============================================================
   async function compute() {
     const scannedAt = new Date().toISOString()
+    // 还没选根目录：明确告诉界面「未初始化」，不要去 stat 空路径
+    if (!root) return { ok: false, root: '', scannedAt, error: { code: 'root-not-set' } }
     let stat
     try {
       stat = await fs.stat(root)
@@ -867,7 +873,7 @@ export function apply(ctx, config) {
 
   function buildAnalysisPrompt(snapshot) {
     const lines = []
-    lines.push('你是信息化项目实施（ERP / MES / AGV）的项目管理助手。下面是一个本地知识库的当前快照，请据此写一份中文汇总分析。')
+    lines.push('你是信息化项目实施（ERP / MES）的项目管理助手。下面是一个本地知识库的当前快照，请据此写一份中文汇总分析。')
     lines.push('')
     lines.push('写作要求：')
     lines.push('- 输出 Markdown 正文，不要代码块包裹，不要重复输出 H1 标题。')
@@ -3274,7 +3280,7 @@ export function apply(ctx, config) {
       },
       defaults: { root: DEFAULT_ROOT },
       settingsFile: SETTINGS_FILE,
-      restartRequired: true,
+      restartRequired: false,
     })
   }
 
@@ -3288,6 +3294,7 @@ export function apply(ctx, config) {
     if (kbJob.status === 'running') return failure('busy', 409)
 
     const nextRoot = pickRoot(payload.root || root)
+    if (!nextRoot) return failure('bad-root', 400)
     if (nextRoot !== root) {
       try {
         const stat = await fs.stat(nextRoot)
@@ -3310,7 +3317,18 @@ export function apply(ctx, config) {
       return failure('write-failed', 500, { message: String((error && error.message) || error) })
     }
 
-    return json({ ok: true, saved, settingsFile: SETTINGS_FILE, restartRequired: true })
+    // 立即生效：root / 质量都是运行时变量，不需要重启
+    if (nextRoot !== root) {
+      root = nextRoot
+      cache = { at: 0, value: null }
+      fileCache.clear()
+      indexCache = { at: 0, sections: [] }
+      await ensureRootLayout()
+    }
+    overlay.root = nextRoot
+    overlay.quality = saved.quality
+
+    return json({ ok: true, saved, settingsFile: SETTINGS_FILE, restartRequired: false })
   }
 
   async function handleKbAnalysisOpen(requestOrUrl) {
@@ -4155,7 +4173,7 @@ export function apply(ctx, config) {
 
 function pickRoot(value) {
   if (typeof value === 'string' && value.trim() !== '') return path.resolve(value.trim())
-  return DEFAULT_ROOT
+  return ''
 }
 
 function pickFolder(value) {

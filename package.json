@@ -2,6 +2,7 @@
   "name": "@local/knowledge-base",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "Browse, search, summarize and append Markdown notes of a local knowledge base from a left sidebar panel, with structured work logs and a kb_search tool.",
   "type": "module",
   "exports": {
