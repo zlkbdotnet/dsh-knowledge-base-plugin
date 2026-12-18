@@ -1248,9 +1248,10 @@ window.__ModuleLoader__.load({
         return undefined
       }, [])
 
-      // 每 10 秒把写日志的内容存成本地草稿：不写日志文件，避免产生半截记录或重复追加
+      // 输入时立即把写日志的内容存成本地草稿，并每 10 秒刷新一次时间戳：
+      // 不写日志文件，避免产生半截记录或重复追加；立即保存可避免最后几秒输入丢失。
       useEffect(() => {
-        const timer = setInterval(() => {
+        const saveDraft = () => {
           const text = logTextRef.current
           if (!text || !text.trim()) return
           try {
@@ -1260,9 +1261,11 @@ window.__ModuleLoader__.load({
           } catch {
             /* 存储被禁用就算了 */
           }
-        }, 10000)
+        }
+        saveDraft()
+        const timer = setInterval(saveDraft, 10000)
         return () => clearInterval(timer)
-      }, [])
+      }, [logText])
       const [todoBusy, setTodoBusy] = useState('')
       const [todoEditor, setTodoEditor] = useState('')
       const [todoText, setTodoText] = useState('')
@@ -1580,7 +1583,12 @@ window.__ModuleLoader__.load({
               payload = null
             }
             if (!response.ok || !payload || !payload.ok) {
-              setLogSave({ status: 'error', code: (payload && payload.error && payload.error.code) || 'http-' + response.status })
+              const detail = payload && payload.error && payload.error.message ? String(payload.error.message) : ''
+              setLogSave({
+                status: 'error',
+                code: (payload && payload.error && payload.error.code) || 'http-' + response.status,
+                message: detail,
+              })
               return
             }
             setLogSave({ status: 'saved', body: payload })
@@ -1594,7 +1602,7 @@ window.__ModuleLoader__.load({
             setTick((value) => value + 1)
           })
           .catch((error) => {
-            setLogSave({ status: 'error', code: (error && error.code) || 'network' })
+            setLogSave({ status: 'error', code: (error && error.code) || 'network', message: String((error && error.message) || '') })
           })
       }
 
@@ -2337,7 +2345,8 @@ window.__ModuleLoader__.load({
           .filter((line) => line !== '')
         const previewItems = lines.slice(0, 40).map((line) => (logKind === 'todo' ? '- [ ] ' : '- ') + time + ' ' + line)
         const previewText = previewItems.length > 0
-          ? ['## ' + LOG_SECTIONS[logKind]].concat(previewItems).join('\n')
+          ? ['## ' + LOG_SECTIONS[logKind]].concat(previewItems).join('\n') +
+            (lines.length > 40 ? '\n\n…（预览只显示前 40 行，本次共 ' + lines.length + ' 行；保存时会保存全部）' : '')
           : t('logPreviewEmpty')
 
         let statusNode = null
@@ -2346,7 +2355,7 @@ window.__ModuleLoader__.load({
         } else if (logSave.status === 'saved' && logSave.body) {
           statusNode = h('span', { className: 'dskb-status' }, t('logSaved') + ' ' + logSave.body.path + ' · ' + logSave.body.section + ' · ' + logSave.body.time)
         } else if (logSave.status === 'error') {
-          statusNode = h('span', { className: 'dskb-status dskb-status--error' }, logErrorText(t, logSave.code))
+          statusNode = h('span', { className: 'dskb-status dskb-status--error' }, logSave.message || logErrorText(t, logSave.code))
         } else if (draftInfo.at) {
           const clock = String(draftInfo.at).slice(11, 19)
           statusNode = h(

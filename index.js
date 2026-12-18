@@ -26,9 +26,11 @@ const LOG_SECTIONS = {
   other: '其他',
 }
 const SECTION_ORDER = ['进展', '问题与风险', '会议与沟通', '其他']
-const MAX_LOG_LINES = 40
-const MAX_LOG_LINE = 400
-const MAX_LOG_CHARS = 6000
+// 写日志的安全上限。超限必须明确报错（不截断、不丢失用户输入）；
+// 放宽到能容纳正常的长段落/长清单。
+const MAX_LOG_LINES = 100
+const MAX_LOG_LINE = 5000
+const MAX_LOG_CHARS = 20000
 const DEFAULT_TOPICS = [
   'MES', 'ERP', 'WMS', 'PLM', '鼎捷', '金蝶', '钉钉',
   '单位', '成本', '配方', '损耗', '库位', '物料', '库存', 'BOM',
@@ -3543,8 +3545,7 @@ export function apply(ctx, config) {
         .replace(/^\d+[.、)]\s+/, '')
         .trim()
       if (!line) continue
-      lines.push(line.slice(0, MAX_LOG_LINE))
-      if (lines.length >= MAX_LOG_LINES) break
+      lines.push(line)
     }
     return lines
   }
@@ -3589,7 +3590,23 @@ export function apply(ctx, config) {
     if (!section) return failure('unknown-kind', 400)
     const lines = normalizeLogText(payload.text)
     if (lines.length === 0) return failure('empty-text', 400)
-    if (lines.join('').length > MAX_LOG_CHARS) return failure('too-long', 413)
+    if (lines.length > MAX_LOG_LINES) {
+      return failure('too-long', 413, {
+        message: '单次最多 ' + MAX_LOG_LINES + ' 行，本次有 ' + lines.length + ' 行；内容未保存，请拆分后重试。',
+      })
+    }
+    const tooLongIndex = lines.findIndex((line) => line.length > MAX_LOG_LINE)
+    if (tooLongIndex >= 0) {
+      return failure('too-long', 413, {
+        message: '第 ' + (tooLongIndex + 1) + ' 行有 ' + lines[tooLongIndex].length + ' 字，超过单行上限 ' + MAX_LOG_LINE + ' 字；内容未保存，请拆分后重试。',
+      })
+    }
+    const totalChars = lines.join('\n').length
+    if (totalChars > MAX_LOG_CHARS) {
+      return failure('too-long', 413, {
+        message: '本次共 ' + totalChars + ' 字，超过单次上限 ' + MAX_LOG_CHARS + ' 字；内容未保存，请拆分后重试。',
+      })
+    }
 
     const date = todayDate()
     const time = nowTime()
@@ -3773,7 +3790,7 @@ export function apply(ctx, config) {
     }
     try {
       if (req.method === 'POST') {
-        const raw = await readRequestBody(req, 64 * 1024)
+        const raw = await readRequestBody(req, 256 * 1024)
         if (url.pathname === '/kb-api/log') {
           await writeRawResponse(res, await appendLog(raw))
           return
