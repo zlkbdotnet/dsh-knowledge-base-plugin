@@ -1,0 +1,7 @@
+﻿.data/
+_backup_*/
+node_modules/
+docs/analysis.md
+docs/analysis.prev.md
+.DS_Store
+Thumbs.db

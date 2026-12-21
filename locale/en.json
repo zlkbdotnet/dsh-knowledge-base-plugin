@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "My knowledge base",
+    "description": "Open My knowledge base from the icon list in the left sidebar. On first use, choose the knowledge-base root folder; the panel then reads its Markdown notes and offers a collapsible folder tree, file-name and full-text search, a source reader, and cards for file counts, folder spread, topics and work logs. Additional tabs: log summary analysis, knowledge-base analysis, Write log (appends entries to today's log in a standard format) and To-dos (create, add progress, complete or cancel items in the to-do pool). Provides the kb_search and kb_weekly agent tools. The root folder and default analysis quality can be changed in plugin settings."
+  }
+}
